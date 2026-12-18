@@ -76,6 +76,10 @@ impl SkillService {
                     existing.name.clone(),
                     existing.apps.clone(),
                 );
+                // 上游卸载会拒绝删除「内容与主副本不一致」的应用副本（视为用户改过）。
+                // 这里是用户明确要用 ZIP 版本覆盖同名 Skill，主副本也不归用户维护（母本在别处），
+                // 所以先把这类过期副本直接删掉，让卸载能走通。
+                Self::remove_stale_copies_for_zip_replace(existing);
                 match Self::uninstall(db, &previous_id) {
                     Ok(_) => {
                         previous_apps.insert(install_name.to_ascii_lowercase(), apps);
@@ -91,7 +95,7 @@ impl SkillService {
                         });
                     }
                     Err(e) => log::warn!(
-                        "Skill directory '{}' already exists ({}), uninstall before replacing failed, skipping: {e}",
+                        "Skill directory '{}' already exists ({}), uninstall before replacing failed, skipping: {e:#}",
                         install_name,
                         previous_id
                     ),
@@ -204,6 +208,57 @@ impl SkillService {
         }
 
         Ok(result)
+    }
+
+    /// ZIP 替换同名 Skill 前的预检：把「拷贝型」应用（Agy、Kimi、Copilot 等）里内容和主副本
+    /// 不一致的同名副本直接删掉。上游把这些副本当成用户改过的数据，卸载时会拒绝删除；
+    /// 而 ZIP 导入是明确的「用 ZIP 版本覆盖」，不该被一份过期拷贝卡住。
+    ///
+    /// 只处理这个旧 Skill 在数据库里已启用的应用；其他 Skill 的目录不碰。
+    fn remove_stale_copies_for_zip_replace(existing: &InstalledSkill) {
+        let Ok(directory) = Self::require_valid_directory(&existing.directory) else {
+            return;
+        };
+        let Ok(ssot_dir) = Self::get_ssot_dir() else {
+            return;
+        };
+        let source = ssot_dir.join(&directory);
+        for app in [
+            AppType::Mcode,
+            AppType::Agy,
+            AppType::Kimi,
+            AppType::Dsh,
+            AppType::Copilot,
+            AppType::WorkBuddy,
+            AppType::Codebuddy,
+            AppType::Qoder,
+        ] {
+            if !existing.apps.is_enabled_for(&app) {
+                continue;
+            }
+            let Ok(destination) =
+                Self::get_distinct_app_skills_dir(&ssot_dir, &app).map(|dir| dir.join(&directory))
+            else {
+                continue;
+            };
+            if !(destination.exists() || Self::is_symlink(&destination)) {
+                continue;
+            }
+            if Self::inspect_pi_skill_destination(&source, &destination, &directory, &app).is_ok() {
+                continue;
+            }
+            match Self::remove_path(&destination) {
+                Ok(()) => log::warn!(
+                    "Skill {} 在 {app:?} 中的副本与主副本不一致，替换前已删除: {}",
+                    existing.id,
+                    destination.display()
+                ),
+                Err(e) => log::warn!(
+                    "Skill {} 在 {app:?} 中的副本与主副本不一致，删除失败，替换可能跳过: {e:#}",
+                    existing.id
+                ),
+            }
+        }
     }
 
     /// ZIP 里一个 Skill 目录的安装名。

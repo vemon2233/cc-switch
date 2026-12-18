@@ -4702,6 +4702,13 @@ fn install_from_zip_replaces_skills_whose_directory_is_taken() {
     let mut existing = poisoned_skill("local:my-helper", "my-helper");
     existing.name = "My Helper".to_string();
     db.save_skill(&existing).expect("seed existing skill");
+    // ZIP 里没有的已安装 Skill：导入不能动它
+    let untouched = poisoned_skill("local:untouched", "untouched");
+    db.save_skill(&untouched).expect("seed untouched skill");
+    write_skill(
+        &SkillService::get_ssot_dir().unwrap().join("untouched"),
+        "untouched",
+    );
 
     let zip_path = home.path().join("team.zip");
     fs::write(&zip_path, build_skills_zip(&["My-Helper", "fresh"])).expect("write zip");
@@ -4727,6 +4734,20 @@ fn install_from_zip_replaces_skills_whose_directory_is_taken() {
             previous_id: "local:my-helper".to_string(),
             previous_name: "My Helper".to_string(),
         }]
+    );
+    assert!(
+        db.get_installed_skill("local:untouched")
+            .expect("query untouched skill")
+            .is_some(),
+        "a Skill that is not in the ZIP stays installed"
+    );
+    assert!(
+        SkillService::get_ssot_dir()
+            .unwrap()
+            .join("untouched")
+            .join("SKILL.md")
+            .exists(),
+        "a Skill that is not in the ZIP keeps its files"
     );
 
     // 旧记录已被卸载，同名的新记录在
@@ -4802,6 +4823,61 @@ fn install_from_zip_replacement_keeps_previous_apps() {
         .join("SKILL.md");
     let content = fs::read_to_string(&ssot_skill_md).expect("read SSOT SKILL.md");
     assert!(content.contains("name: team"), "SSOT holds the ZIP version");
+}
+
+/// 自定义（fork）：拷贝型应用（Agy 等）里的副本和主副本不一致时，上游卸载会拒绝，
+/// 替换就会被跳过。ZIP 替换是明确的覆盖意图：过期副本直接删掉换成 ZIP 版本，
+/// 且只动这个 Skill 的目录，同一应用目录里别的 Skill 不碰。
+#[test]
+#[serial_test::serial]
+fn install_from_zip_replacement_drops_stale_copies_in_copy_sync_apps() {
+    let home = tempdir().expect("home");
+    let _home = TestHomeGuard::set(home.path());
+    let db = Arc::new(Database::memory().expect("memory db"));
+    let ssot_dir = SkillService::get_ssot_dir().unwrap();
+    let mut existing = poisoned_skill("local:team", "team");
+    existing.name = "Team".to_string();
+    existing.apps = SkillApps::only(&AppType::Claude);
+    existing.apps.set_enabled_for(&AppType::Agy, true);
+    db.save_skill(&existing).expect("seed existing skill");
+    write_skill(&ssot_dir.join("team"), "team");
+
+    // Agy 里是一份过期拷贝：和主副本内容不同，上游卸载会拒绝删除
+    let agy_dir = SkillService::get_app_skills_dir(&AppType::Agy).unwrap();
+    let stale = agy_dir.join("team");
+    write_skill(&stale, "team");
+    fs::write(stale.join("stale.txt"), "edited after the last sync").expect("write stale marker");
+    // 同一应用目录里另一个 Skill 的副本，不能被误删
+    write_skill(&agy_dir.join("other"), "other");
+
+    let zip_path = home.path().join("team.zip");
+    fs::write(&zip_path, build_skills_zip(&["team"])).expect("write zip");
+
+    let result =
+        SkillService::install_from_zip(&db, &zip_path, &AppType::Claude).expect("install from zip");
+
+    assert_eq!(
+        result.replaced.len(),
+        1,
+        "a stale app copy must not block the replacement"
+    );
+    assert!(result.skipped.is_empty());
+    let dest = agy_dir.join("team");
+    assert!(
+        SkillService::inspect_pi_skill_destination(
+            &ssot_dir.join("team"),
+            &dest,
+            "team",
+            &AppType::Agy
+        )
+        .is_ok(),
+        "Agy now holds a deployment of the ZIP version"
+    );
+    assert!(!dest.join("stale.txt").exists(), "the stale copy is gone");
+    assert!(
+        agy_dir.join("other").join("SKILL.md").exists(),
+        "other Skills in the same app directory are untouched"
+    );
 }
 
 #[test]
