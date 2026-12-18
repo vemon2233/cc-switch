@@ -4691,10 +4691,11 @@ fn build_skills_zip(dirs: &[&str]) -> Vec<u8> {
     buf
 }
 
-/// #3749：ZIP 里和已安装 Skill 同名的被跳过时要如实返回，而不是让界面说「ZIP 中没有技能」。
+/// 自定义（fork）：ZIP 里和已安装 Skill 同名的不再跳过——先卸载旧的，再装 ZIP 里的版本。
+/// 原上游行为见 #3749（跳过并如实返回）。
 #[test]
 #[serial_test::serial]
-fn install_from_zip_reports_skills_skipped_for_taken_directory() {
+fn install_from_zip_replaces_skills_whose_directory_is_taken() {
     let home = tempdir().expect("home");
     let _home = TestHomeGuard::set(home.path());
     let db = Arc::new(Database::memory().expect("memory db"));
@@ -4707,32 +4708,100 @@ fn install_from_zip_reports_skills_skipped_for_taken_directory() {
 
     let result =
         SkillService::install_from_zip(&db, &zip_path, &AppType::Claude).expect("install from zip");
+    // 扫描顺序取决于文件系统的目录顺序，比较前排一下
+    let directories = |skills: &[InstalledSkill]| -> Vec<String> {
+        let mut names: Vec<String> = skills.iter().map(|skill| skill.directory.clone()).collect();
+        names.sort();
+        names
+    };
 
     assert_eq!(
-        result
-            .installed
-            .iter()
-            .map(|skill| skill.directory.as_str())
-            .collect::<Vec<_>>(),
-        vec!["fresh"]
+        directories(&result.installed),
+        vec!["My-Helper".to_string(), "fresh".to_string()]
     );
+    assert!(result.skipped.is_empty(), "nothing is skipped any more");
     assert_eq!(
-        result.skipped,
-        vec![ZipSkippedSkill {
+        result.replaced,
+        vec![ZipReplacedSkill {
             directory: "My-Helper".to_string(),
-            existing_id: "local:my-helper".to_string(),
-            existing_name: "My Helper".to_string(),
+            previous_id: "local:my-helper".to_string(),
+            previous_name: "My Helper".to_string(),
         }]
     );
 
-    // 全部同名：不再报错，安装列表为空、跳过列表如实给出
-    let only_taken = home.path().join("taken.zip");
-    fs::write(&only_taken, build_skills_zip(&["fresh"])).expect("write zip");
-    let result = SkillService::install_from_zip(&db, &only_taken, &AppType::Claude)
-        .expect("all-skipped ZIP is not an error");
-    assert!(result.installed.is_empty());
-    assert_eq!(result.skipped.len(), 1);
-    assert_eq!(result.skipped[0].existing_id, "local:fresh");
+    // 旧记录已被卸载，同名的新记录在
+    assert!(db
+        .get_installed_skill("local:my-helper")
+        .expect("query old skill")
+        .is_none());
+    let new = db
+        .get_installed_skill("local:My-Helper")
+        .expect("query replaced skill")
+        .expect("replaced skill is installed");
+    assert_eq!(new.name, "My-Helper");
+
+    // 再导一次同一个 ZIP：同样整体替换，不会跳过
+    let again = SkillService::install_from_zip(&db, &zip_path, &AppType::Claude)
+        .expect("re-import replaces again");
+    assert_eq!(
+        directories(&again.installed),
+        vec!["My-Helper".to_string(), "fresh".to_string()]
+    );
+    assert_eq!(again.replaced.len(), 2);
+}
+
+/// 自定义（fork）：替换后保留旧 Skill 原先启用的应用。当前应用由安装本身启用，
+/// 其余原先启用的应用在卸载前记下、装完后补回。
+#[test]
+#[serial_test::serial]
+fn install_from_zip_replacement_keeps_previous_apps() {
+    let home = tempdir().expect("home");
+    let _home = TestHomeGuard::set(home.path());
+    let db = Arc::new(Database::memory().expect("memory db"));
+    let mut existing = poisoned_skill("local:team", "team");
+    existing.name = "Team".to_string();
+    existing.apps = SkillApps::only(&AppType::Claude);
+    existing.apps.set_enabled_for(&AppType::OpenCode, true);
+    db.save_skill(&existing).expect("seed existing skill");
+    write_skill(&SkillService::get_ssot_dir().unwrap().join("team"), "old");
+
+    let zip_path = home.path().join("team.zip");
+    fs::write(&zip_path, build_skills_zip(&["team"])).expect("write zip");
+
+    let result =
+        SkillService::install_from_zip(&db, &zip_path, &AppType::Claude).expect("install from zip");
+
+    assert_eq!(result.replaced.len(), 1);
+    assert_eq!(result.installed.len(), 1);
+    assert_eq!(
+        result.installed[0].name, "team",
+        "metadata comes from the ZIP"
+    );
+    assert_eq!(
+        result.installed[0].apps,
+        {
+            let mut apps = SkillApps::only(&AppType::Claude);
+            apps.set_enabled_for(&AppType::OpenCode, true);
+            apps
+        },
+        "previously enabled apps are kept"
+    );
+
+    let stored = db
+        .get_installed_skill("local:team")
+        .expect("query skill")
+        .expect("skill installed");
+    assert!(stored.apps.is_enabled_for(&AppType::OpenCode));
+    assert!(
+        SkillService::skill_exists_in_app("team", &AppType::OpenCode),
+        "OpenCode copy is re-synced from the ZIP version"
+    );
+    let ssot_skill_md = SkillService::get_ssot_dir()
+        .unwrap()
+        .join("team")
+        .join("SKILL.md");
+    let content = fs::read_to_string(&ssot_skill_md).expect("read SSOT SKILL.md");
+    assert!(content.contains("name: team"), "SSOT holds the ZIP version");
 }
 
 #[test]

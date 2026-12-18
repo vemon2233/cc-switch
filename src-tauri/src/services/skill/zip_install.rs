@@ -10,8 +10,9 @@ impl SkillService {
     /// 流程：
     /// 1. 解压 ZIP 到临时目录
     /// 2. 扫描目录查找包含 SKILL.md 的技能
-    /// 3. 复制到 SSOT 并保存到数据库
-    /// 4. 同步到当前应用目录
+    /// 3. 和已安装 Skill 同名的，先把旧的卸载掉（走正常卸载流程，含备份）
+    /// 4. 复制到 SSOT 并保存到数据库
+    /// 5. 同步到当前应用目录，再把旧 Skill 原先启用的其他应用补回来
     pub fn install_from_zip(
         db: &Arc<Database>,
         zip_path: &Path,
@@ -32,72 +33,87 @@ impl SkillService {
             )));
         }
 
-        let _state_guard = skill_state_write_guard();
-        let ssot_dir = Self::get_ssot_dir()?;
-        let mut installed = Vec::new();
-        let mut skipped = Vec::new();
-        let existing_skills = db.get_all_installed_skills()?;
         let zip_stem = zip_path
             .file_stem()
             .and_then(|s| s.to_str())
             .map(|s| s.to_string());
 
+        // 解析元数据（提前解析，用于确定安装名）
+        let mut entries = Vec::with_capacity(skill_dirs.len());
         for skill_dir in skill_dirs {
-            // 解析元数据（提前解析，用于确定安装名）
             let skill_md = skill_dir.join("SKILL.md");
             let meta = if skill_md.exists() {
                 Self::parse_skill_metadata_static(&skill_md).ok()
             } else {
                 None
             };
+            let meta_name = meta.as_ref().and_then(|m| m.name.as_deref());
+            let install_name = Self::zip_install_name(
+                &skill_dir,
+                temp_dir,
+                meta_name,
+                zip_stem.as_deref(),
+                zip_path,
+            )?;
+            entries.push((skill_dir, meta, install_name));
+        }
 
-            // 获取目录名称作为安装名
-            // 当 SKILL.md 在 ZIP 根目录时，skill_dir == temp_dir，
-            // file_name() 会返回临时目录名（如 .tmpDZKGpF），需要回退到其他来源
-            let install_name = {
-                let dir_name = skill_dir
-                    .file_name()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_default();
-
-                if skill_dir.as_path() == temp_dir
-                    || dir_name.is_empty()
-                    || dir_name.starts_with('.')
-                {
-                    // SKILL.md 在根目录：优先用元数据 name，否则用 ZIP 文件名
-                    meta.as_ref()
-                        .and_then(|m| m.name.as_deref())
-                        .and_then(Self::sanitize_install_name)
-                        .or_else(|| zip_stem.as_deref().and_then(Self::sanitize_install_name))
-                } else {
-                    Self::sanitize_install_name(&dir_name)
-                        .or_else(|| {
-                            meta.as_ref()
-                                .and_then(|m| m.name.as_deref())
-                                .and_then(Self::sanitize_install_name)
-                        })
-                        .or_else(|| zip_stem.as_deref().and_then(Self::sanitize_install_name))
+        // 同名的已安装 Skill 先卸载，腾出目录名。`uninstall` 自己要拿写锁，
+        // 必须在下面拿锁之前做完；卸载失败的不动，后面按跳过处理。
+        let mut replaced = Vec::new();
+        let mut previous_apps: HashMap<String, SkillApps> = HashMap::new();
+        {
+            let existing_skills = db.get_all_installed_skills()?;
+            for (_, _, install_name) in &entries {
+                let Some(existing) = existing_skills
+                    .values()
+                    .find(|s| s.directory.eq_ignore_ascii_case(install_name))
+                else {
+                    continue;
+                };
+                let (previous_id, previous_name, apps) = (
+                    existing.id.clone(),
+                    existing.name.clone(),
+                    existing.apps.clone(),
+                );
+                match Self::uninstall(db, &previous_id) {
+                    Ok(_) => {
+                        previous_apps.insert(install_name.to_ascii_lowercase(), apps);
+                        log::info!(
+                            "Skill directory '{}' already exists ({}), uninstalled before replacing",
+                            install_name,
+                            previous_id
+                        );
+                        replaced.push(ZipReplacedSkill {
+                            directory: install_name.clone(),
+                            previous_id,
+                            previous_name,
+                        });
+                    }
+                    Err(e) => log::warn!(
+                        "Skill directory '{}' already exists ({}), uninstall before replacing failed, skipping: {e}",
+                        install_name,
+                        previous_id
+                    ),
                 }
-            };
-            let install_name = match install_name {
-                Some(name) => name,
-                None => {
-                    return Err(anyhow!(format_skill_error(
-                        "INVALID_SKILL_DIRECTORY",
-                        &[("zip", &zip_path.display().to_string())],
-                        Some("checkZipContent"),
-                    )));
-                }
-            };
+            }
+        }
 
-            // 检查是否已有同名 directory 的 skill
+        let _state_guard = skill_state_write_guard();
+        let ssot_dir = Self::get_ssot_dir()?;
+        let mut installed = Vec::new();
+        let mut skipped = Vec::new();
+        let existing_skills = db.get_all_installed_skills()?;
+
+        for (skill_dir, meta, install_name) in entries {
+            // 仍有同名 directory 的 skill：上面卸载失败了，按跳过处理
             let conflict = existing_skills
                 .values()
                 .find(|s| s.directory.eq_ignore_ascii_case(&install_name));
 
             if let Some(existing) = conflict {
                 log::warn!(
-                    "Skill directory '{}' already exists (from {}), skipping",
+                    "Skill directory '{}' still exists (from {}), skipping",
                     install_name,
                     existing.id
                 );
@@ -156,7 +172,74 @@ impl SkillService {
             installed.push(skill);
         }
 
-        Ok(ZipInstallResult { installed, skipped })
+        let mut result = ZipInstallResult {
+            installed,
+            skipped,
+            replaced,
+        };
+
+        // 把被替换的 Skill 原先启用的其他应用补回来，等同在界面上逐个打开开关
+        // （当前应用已经由上面的安装启用）。`toggle_app` 要拿写锁，先放掉这把。
+        drop(_state_guard);
+        for skill in &mut result.installed {
+            let Some(apps) = previous_apps.get(&skill.directory.to_ascii_lowercase()) else {
+                continue;
+            };
+            for app in apps.enabled_apps() {
+                if app == *current_app {
+                    continue;
+                }
+                if let Err(e) = Self::toggle_app(db, &skill.id, &app, true) {
+                    log::warn!(
+                        "替换 Skill {} 后恢复 {:?} 启用失败: {e}",
+                        skill.directory,
+                        app
+                    );
+                }
+            }
+            // 带上恢复后的启用状态
+            if let Ok(Some(fresh)) = db.get_installed_skill(&skill.id) {
+                *skill = fresh;
+            }
+        }
+
+        Ok(result)
+    }
+
+    /// ZIP 里一个 Skill 目录的安装名。
+    ///
+    /// 当 SKILL.md 在 ZIP 根目录时，skill_dir == temp_dir，`file_name()` 会返回
+    /// 临时目录名（如 `.tmpDZKGpF`），需要回退到元数据 name，再回退到 ZIP 文件名。
+    fn zip_install_name(
+        skill_dir: &Path,
+        temp_dir: &Path,
+        meta_name: Option<&str>,
+        zip_stem: Option<&str>,
+        zip_path: &Path,
+    ) -> Result<String> {
+        let from_meta = || meta_name.and_then(Self::sanitize_install_name);
+        let from_zip = || zip_stem.and_then(Self::sanitize_install_name);
+        let dir_name = skill_dir
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+
+        let install_name =
+            if skill_dir == temp_dir || dir_name.is_empty() || dir_name.starts_with('.') {
+                // SKILL.md 在根目录：优先用元数据 name，否则用 ZIP 文件名
+                from_meta().or_else(from_zip)
+            } else {
+                Self::sanitize_install_name(&dir_name)
+                    .or_else(from_meta)
+                    .or_else(from_zip)
+            };
+        install_name.ok_or_else(|| {
+            anyhow!(format_skill_error(
+                "INVALID_SKILL_DIRECTORY",
+                &[("zip", &zip_path.display().to_string())],
+                Some("checkZipContent"),
+            ))
+        })
     }
 
     /// 解压本地 ZIP 文件到临时目录

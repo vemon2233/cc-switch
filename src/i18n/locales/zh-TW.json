@@ -3847,10 +3847,12 @@
       "button": "從 ZIP 安裝",
       "installing": "安裝中...",
       "noSkillsFound": "ZIP 檔案中未找到技能（需包含 SKILL.md 檔案）",
-      "skippedTitle": "跳過了 {{count}} 個 Skill：目錄名已被佔用",
-      "allSkipped": "沒有安裝：ZIP 裡的 {{count}} 個 Skill 目錄名都已被佔用",
-      "skippedItem": "{{directory}}（已被 {{name}} 使用）",
-      "skippedBody": "{{list}}。要換成 ZIP 裡的版本，先解除安裝同名的 Skill 再安裝。"
+      "skippedTitle": "跳過了 {{count}} 個 Skill：同名的舊 Skill 解除安裝失敗",
+      "allSkipped": "沒有安裝：{{count}} 個同名的舊 Skill 解除安裝失敗",
+      "skippedItem": "{{directory}}（未能解除安裝 {{name}}）",
+      "skippedBody": "{{list}}。同名 Skill 解除安裝失敗，沒有取代。",
+      "replacedTitle": "取代了 {{count}} 個同名 Skill",
+      "replacedItem": "{{directory}}（取代了 {{name}}）"
     },
     "backToInstalled": "返回已安裝",
     "moreActions": "Skills 的更多操作",

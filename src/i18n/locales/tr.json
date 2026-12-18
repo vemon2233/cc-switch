@@ -3760,10 +3760,12 @@
       "button": "ZIP'ten yükle",
       "installing": "Yükleniyor...",
       "noSkillsFound": "ZIP dosyasında beceri bulunamadı (SKILL.md dosyası gerektirir)",
-      "skippedTitle": "Atlandı {{count}} Becerileri: klasör adı zaten kullanılıyor",
-      "allSkipped": "Hiçbir şey yüklü değil: ZIP'teki tüm {{count}} Becerileri önceden alınmış klasör adlarını kullanır",
-      "skippedItem": "{{directory}} ({{name}} tarafından kullanılır)",
-      "skippedBody": "{{list}}. ZIP'teki sürümü kullanmak için önce aynı adı taşıyan Skill'i kaldırın."
+      "skippedTitle": "{{count}} Skill atlandı: aynı adlı Skill kaldırılamadı",
+      "allSkipped": "Hiçbir şey yüklenmedi: {{count}} aynı adlı Skill kaldırılamadı",
+      "skippedItem": "{{directory}} ({{name}} kaldırılamadı)",
+      "skippedBody": "{{list}}. Aynı adlı Skill kaldırılamadığı için değiştirilmedi.",
+      "replacedTitle": "{{count}} aynı adlı Skill değiştirildi",
+      "replacedItem": "{{directory}} ({{name}} değiştirildi)"
     },
     "backToInstalled": "Kuruluma geri dön",
     "moreActions": "Daha fazla Beceri eylemi",

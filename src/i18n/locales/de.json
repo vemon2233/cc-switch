@@ -3847,10 +3847,12 @@
       "button": "Aus ZIP installieren",
       "installing": "Wird installiert …",
       "noSkillsFound": "Keine Skills in der ZIP-Datei gefunden (erfordert eine SKILL.md-Datei)",
-      "skippedTitle": "{{count}} Skills übersprungen: Ordnername bereits vergeben",
-      "allSkipped": "Nichts installiert: Alle {{count}} Skills in der ZIP verwenden bereits vergebene Ordnernamen",
-      "skippedItem": "{{directory}} (belegt von {{name}})",
-      "skippedBody": "{{list}}. Um die Version aus der ZIP zu verwenden, deinstallieren Sie zuerst den gleichnamigen Skill."
+      "skippedTitle": "{{count}} Skills übersprungen: gleichnamige Skills konnten nicht deinstalliert werden",
+      "allSkipped": "Nichts installiert: die {{count}} Skills mit gleichem Namen konnten nicht deinstalliert werden",
+      "skippedItem": "{{directory}} ({{name}} konnte nicht deinstalliert werden)",
+      "skippedBody": "{{list}}. Das Skill mit gleichem Namen konnte nicht deinstalliert werden und wurde daher nicht ersetzt.",
+      "replacedTitle": "{{count}} Skills mit gleichem Namen ersetzt",
+      "replacedItem": "{{directory}} ({{name}} ersetzt)"
     },
     "backToInstalled": "Zurück zu Installiert",
     "moreActions": "Weitere Skills-Aktionen",

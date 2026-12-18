@@ -140,17 +140,25 @@ export interface SkillUpdateCheckResult {
   failures: SkillRepoFailure[];
 }
 
-/** ZIP 里因目录名已被占用而跳过的 Skill（#3749） */
+/** ZIP 里因目录名被占用而跳过的 Skill。只在前端fork版里卸载同名旧 Skill 失败时出现 */
 export interface ZipSkippedSkill {
   directory: string;
   existingId: string;
   existingName: string;
 }
 
+/** ZIP 里和已安装 Skill 同名，旧的先被卸载、再装进 ZIP 版本的 Skill（也在 installed 里） */
+export interface ZipReplacedSkill {
+  directory: string;
+  previousId: string;
+  previousName: string;
+}
+
 /** 从 ZIP 安装的结果 */
 export interface ZipInstallResult {
   installed: InstalledSkill[];
   skipped: ZipSkippedSkill[];
+  replaced: ZipReplacedSkill[];
 }
 
 /** 「立即重新同步」里单个应用的结果 */

@@ -93,7 +93,7 @@ import { useSkillsResync } from "./useSkillsResync";
 import { useSkillInstallTargets } from "./useSkillInstallTargets";
 import { describeRepoFailures } from "./repoFailures";
 import { repoWebUrl } from "./repoUrl";
-import type { ZipSkippedSkill } from "@/lib/api/skills";
+import type { ZipReplacedSkill, ZipSkippedSkill } from "@/lib/api/skills";
 import { APP_IDS_WITH } from "@/config/appSpecs";
 
 const BACKUP_DIR = "~/.cc-switch/skill-backups";
@@ -768,14 +768,36 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
       const filePath = await skillsApi.openZipFileDialog();
       if (!filePath) return;
       let skipped: ZipSkippedSkill[] = [];
+      let replaced: ZipReplacedSkill[] = [];
       const { installed, failures } = await installTo(async (firstApp) => {
         const result = await installFromZipMutation.mutateAsync({
           filePath,
           currentApp: firstApp,
         });
         skipped = result.skipped;
+        replaced = result.replaced;
         return result.installed;
       });
+      if (replaced.length > 0) {
+        // fork：同名的旧 Skill 已被先卸载再换成 ZIP 里的版本，原先启用的应用保留
+        const list = replaced
+          .map((item) =>
+            t("skills.installFromZip.replacedItem", {
+              directory: item.directory,
+              name: item.previousName,
+            }),
+          )
+          .join(listSeparator);
+        toast.info(
+          t("skills.installFromZip.replacedTitle", {
+            count: replaced.length,
+          }),
+          {
+            description: list,
+            closeButton: true,
+          },
+        );
+      }
       if (skipped.length > 0) {
         // #3749：同名被跳过要说清楚跳过了哪些、被谁占用，不能说成「ZIP 里没有技能」
         const list = skipped

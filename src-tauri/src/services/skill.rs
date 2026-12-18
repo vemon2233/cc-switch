@@ -271,6 +271,8 @@ pub struct SkillUpdateCheckResult {
 }
 
 /// ZIP 里因为目录名已被占用而跳过的 Skill（#3749）
+///
+/// 只在「同名旧 Skill 卸载失败」时才会出现：正常情况下同名的不跳过，而是先卸载再替换。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZipSkippedSkill {
@@ -281,12 +283,25 @@ pub struct ZipSkippedSkill {
     pub existing_name: String,
 }
 
+/// ZIP 里和已安装 Skill 同名（目录名相同），旧的被先卸载、再装进 ZIP 里的版本
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZipReplacedSkill {
+    /// ZIP 里这个 Skill 要用的目录名
+    pub directory: String,
+    /// 被卸载的旧 Skill
+    pub previous_id: String,
+    pub previous_name: String,
+}
+
 /// 从 ZIP 安装的结果
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZipInstallResult {
     pub installed: Vec<InstalledSkill>,
     pub skipped: Vec<ZipSkippedSkill>,
+    /// 其中哪些是替换同名旧 Skill 装进来的（也在 `installed` 里）
+    pub replaced: Vec<ZipReplacedSkill>,
 }
 
 /// 重新同步时某个 Skill 没同步成功

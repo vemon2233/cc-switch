@@ -3847,10 +3847,12 @@
       "button": "Install from ZIP",
       "installing": "Installing...",
       "noSkillsFound": "No skills found in ZIP file (requires SKILL.md file)",
-      "skippedTitle": "Skipped {{count}} Skills: folder name already in use",
-      "allSkipped": "Nothing installed: all {{count}} Skills in the ZIP use folder names that are already taken",
-      "skippedItem": "{{directory}} (used by {{name}})",
-      "skippedBody": "{{list}}. To use the version in the ZIP, uninstall the Skill with the same name first."
+      "skippedTitle": "Skipped {{count}} Skills: the Skills with the same name could not be uninstalled",
+      "allSkipped": "Nothing installed: the {{count}} Skills with the same name could not be uninstalled",
+      "skippedItem": "{{directory}} (could not uninstall {{name}})",
+      "skippedBody": "{{list}}. The Skill with the same name could not be uninstalled, so it was not replaced.",
+      "replacedTitle": "Replaced {{count}} Skills with the same name",
+      "replacedItem": "{{directory}} (replaced {{name}})"
     },
     "backToInstalled": "Back to installed",
     "moreActions": "More Skills actions",
