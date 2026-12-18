@@ -28,6 +28,27 @@ export interface StreamCheckResult {
 
 // ===== 连通性检查 API =====
 
+// ===== 真实测速 API =====
+// 发一条 max_tokens=8 的真实流式小请求，测 TTFT（首 token 延迟）与总耗时。
+
+export interface SpeedTestResult {
+  success: boolean;
+  httpStatus?: number;
+  /** 首 token 耗时（毫秒） */
+  ttftMs?: number;
+  /** 总耗时（毫秒） */
+  totalMs?: number;
+  modelUsed: string;
+  error?: string;
+}
+
+export async function speedTestProvider(
+  appType: AppId,
+  providerId: string,
+): Promise<SpeedTestResult> {
+  return invoke("speed_test_provider", { appType, providerId });
+}
+
 /**
  * 连通性检查（单个供应商）
  */

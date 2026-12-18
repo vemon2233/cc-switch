@@ -94,6 +94,8 @@ interface ProviderCardProps {
   onOpenWebsite: (url: string) => void;
   onDuplicate?: (provider: Provider) => void;
   onTest?: (provider: Provider) => void;
+  onSpeedTest?: (provider: Provider) => void;
+  isSpeedTesting?: boolean;
   onOpenTerminal?: (provider: Provider) => void;
   isTesting?: boolean;
   dragHandleProps?: DragHandleProps;
@@ -224,6 +226,8 @@ export function ProviderCard({
   onOpenWebsite,
   onDuplicate,
   onTest,
+  onSpeedTest,
+  isSpeedTesting,
   onOpenTerminal,
   isTesting,
   dragHandleProps,
@@ -777,6 +781,12 @@ export function ProviderCard({
                 : undefined
             }
             isTesting={isTesting}
+            onSpeedTest={
+              onSpeedTest && supportsConnectivityCheck(appId, provider)
+                ? () => onSpeedTest(provider)
+                : undefined
+            }
+            isSpeedTesting={isSpeedTesting}
             onConfigureUsage={
               (isOfficial &&
                 !supportsOfficialSubscription &&

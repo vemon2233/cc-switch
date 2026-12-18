@@ -1920,6 +1920,7 @@ pub fn run() {
             commands::fetch_exchange_rates,
             // Stream health check
             commands::stream_check_provider,
+            commands::speed_test_provider,
             // Session manager
             commands::list_sessions,
             commands::sync_session_index,

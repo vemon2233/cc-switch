@@ -39,6 +39,7 @@ import {
 } from "@/hooks/useHermes";
 import { useZcodeLiveProviderIds } from "@/hooks/useZcode";
 import { useStreamCheck } from "@/hooks/useStreamCheck";
+import { useSpeedTest } from "@/hooks/useSpeedTest";
 import { ProviderCard } from "@/components/providers/ProviderCard";
 import { ProviderEmptyState } from "@/components/providers/ProviderEmptyState";
 import { UnreadableEntriesNotice } from "@/components/common/UnreadableEntriesNotice";
@@ -854,6 +855,7 @@ function SortableProviderCard(props: SortableProviderCardProps) {
     transition,
     isDragging,
   } = useSortable({ id: props.provider.id });
+  const { runSpeedTest, isSpeedTesting } = useSpeedTest(props.appId);
 
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
@@ -866,6 +868,8 @@ function SortableProviderCard(props: SortableProviderCardProps) {
     <div ref={setNodeRef} style={style}>
       <ProviderCard
         {...props}
+        onSpeedTest={(provider) => runSpeedTest(provider.id, provider.name)}
+        isSpeedTesting={isSpeedTesting(props.provider.id)}
         dragHandleProps={{ attributes, listeners, isDragging }}
       />
     </div>
