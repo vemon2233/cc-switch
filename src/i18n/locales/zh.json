@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "检测连通",
+    "speedTest": "测速（真实请求）",
     "tabProvider": "供应商",
     "tabUniversal": "统一供应商",
     "noProviders": "还没有供应商",

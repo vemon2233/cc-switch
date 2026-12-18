@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "Bağlantı kontrolü",
+    "speedTest": "Hız testi (gerçek istek)",
     "tabProvider": "Sağlayıcı",
     "tabUniversal": "Evrensel",
     "noProviders": "Henüz sağlayıcı yok",

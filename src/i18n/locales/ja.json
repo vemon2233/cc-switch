@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "接続チェック",
+    "speedTest": "速度テスト（実際のリクエスト）",
     "tabProvider": "プロバイダー",
     "tabUniversal": "統一プロバイダー",
     "noProviders": "まだプロバイダーがありません",

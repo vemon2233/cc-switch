@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "檢測連通",
+    "speedTest": "測速（真實請求）",
     "tabProvider": "供應商",
     "tabUniversal": "通用供應商",
     "noProviders": "還沒有供應商",

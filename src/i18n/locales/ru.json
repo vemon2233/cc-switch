@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "Проверка доступности",
+    "speedTest": "Тест скорости (реальный запрос)",
     "tabProvider": "Провайдер",
     "tabUniversal": "Универсальный",
     "noProviders": "Провайдеров пока нет",

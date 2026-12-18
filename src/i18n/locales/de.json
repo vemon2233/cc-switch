@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "Verbindungsprüfung",
+    "speedTest": "Geschwindigkeitstest (echte Anfrage)",
     "tabProvider": "Anbieter",
     "tabUniversal": "Universal",
     "noProviders": "Noch keine Anbieter",

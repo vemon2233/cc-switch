@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "Connectivity check",
+    "speedTest": "Speed test (real request)",
     "tabProvider": "Provider",
     "tabUniversal": "Universal",
     "noProviders": "No providers yet",

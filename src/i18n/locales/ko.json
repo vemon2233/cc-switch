@@ -158,6 +158,7 @@
   },
   "provider": {
     "connectivityCheck": "연결 확인",
+    "speedTest": "속도 테스트 (실제 요청)",
     "tabProvider": "공급자",
     "tabUniversal": "범용 공급자",
     "noProviders": "아직 공급자가 없습니다.",
